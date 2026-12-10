@@ -78,6 +78,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.md_5.bungee.api.ChatColor;
+import net.md_5.bungee.api.chat.TranslatableComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -1494,7 +1495,19 @@ public class Commands implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        sendMessage(sender, ChatColorUtils.translateAlternateColorCodes('&', Bukkit.spigot().getConfig().getString("messages.unknown-command")));
+        String unknownCommandMessage;
+        try {
+            unknownCommandMessage = Bukkit.spigot().getConfig().getString("messages.unknown-command");
+        } catch (NoSuchMethodError e) {
+            unknownCommandMessage = null;
+        }
+        if (unknownCommandMessage == null) {
+            TranslatableComponent message = new TranslatableComponent("command.unknown.command");
+            message.setColor(ChatColor.RED);
+            sender.spigot().sendMessage(message);
+        } else {
+            sendMessage(sender, ChatColorUtils.translateAlternateColorCodes('&', unknownCommandMessage));
+        }
         return true;
     }
 

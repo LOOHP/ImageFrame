@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 
 public enum MCVersion {
 
+    V26_4("26.4", 43),
     V26_3("26.3", 42),
     V26_2("26.2", 41),
     V26_1_2("26.1.2", 40),
