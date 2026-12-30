@@ -25,6 +25,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.loohp.imageframe.ImageFrame;
 import com.loohp.imageframe.debug.Debug;
 import com.loohp.imageframe.utils.HTTPRequestUtils;
@@ -80,15 +81,15 @@ public class LanguageManager {
     public void downloadTranslations() {
         try {
             File languageHashFile = new File(ImageFrame.plugin.getDataFolder(), "language_hashes.json");
-            JsonObject languageHashes;
+            JsonObject languageHashes = null;
             if (languageHashFile.exists()) {
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(Files.newInputStream(languageHashFile.toPath()), StandardCharsets.UTF_8))) {
                     languageHashes = GSON.fromJson(reader, JsonObject.class);
-                } catch (IOException e) {
+                } catch (IOException | JsonParseException e) {
                     e.printStackTrace();
-                    languageHashes = new JsonObject();
                 }
-            } else {
+            }
+            if (languageHashes == null) {
                 languageHashes = new JsonObject();
             }
 
@@ -105,7 +106,8 @@ public class LanguageManager {
                 String url = languageObj.get("url").getAsString();
                 String hash = languageObj.get("hash").getAsString();
 
-                String existingHash = languageHashes.has(language) ? languageHashes.get(language).getAsString() : null;
+                JsonElement cachedHash = languageHashes.get(language);
+                String existingHash = cachedHash != null && cachedHash.isJsonPrimitive() ? cachedHash.getAsString() : null;
                 if (!hash.equalsIgnoreCase(existingHash)) {
                     Debug.debug("Downloading language " + language + "...");
                     try (
