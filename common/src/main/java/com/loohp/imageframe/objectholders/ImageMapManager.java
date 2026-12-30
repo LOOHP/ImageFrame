@@ -42,6 +42,7 @@ import org.bukkit.map.MapView;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -51,6 +52,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 public class ImageMapManager implements AutoCloseable {
@@ -69,6 +71,7 @@ public class ImageMapManager implements AutoCloseable {
     private final Map<MapView, ImageMap> mapsByView;
     private final List<ImageMapRenderEventListener> renderEventListeners;
     private final Set<Integer> deletedMapIds;
+    private final ReentrantLock deletedMapsSaveLock = new ReentrantLock();
 
     public ImageMapManager(ImageFrameStorage imageFrameStorage) {
         this.maps = new ConcurrentHashMap<>();
@@ -298,8 +301,14 @@ public class ImageMapManager implements AutoCloseable {
         }
     }
 
-    public synchronized void saveDeletedMaps() {
-        imageFrameStorage.saveDeletedMaps(deletedMapIds);
+    public void saveDeletedMaps() {
+        // Shutdown can flush while a map operation holds the manager monitor.
+        deletedMapsSaveLock.lock();
+        try {
+            imageFrameStorage.saveDeletedMaps(new HashSet<>(deletedMapIds));
+        } finally {
+            deletedMapsSaveLock.unlock();
+        }
     }
 
     public void sendAllMaps(Collection<? extends Player> players) {

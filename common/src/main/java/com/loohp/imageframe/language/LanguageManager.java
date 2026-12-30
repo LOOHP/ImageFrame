@@ -25,6 +25,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.loohp.imageframe.ImageFrame;
 import com.loohp.imageframe.debug.Debug;
 import com.loohp.imageframe.utils.HTTPRequestUtils;
@@ -33,13 +34,15 @@ import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.TranslationArgument;
 
 import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -80,15 +83,15 @@ public class LanguageManager {
     public void downloadTranslations() {
         try {
             File languageHashFile = new File(ImageFrame.plugin.getDataFolder(), "language_hashes.json");
-            JsonObject languageHashes;
+            JsonObject languageHashes = null;
             if (languageHashFile.exists()) {
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(Files.newInputStream(languageHashFile.toPath()), StandardCharsets.UTF_8))) {
                     languageHashes = GSON.fromJson(reader, JsonObject.class);
-                } catch (IOException e) {
+                } catch (IOException | JsonParseException e) {
                     e.printStackTrace();
-                    languageHashes = new JsonObject();
                 }
-            } else {
+            }
+            if (languageHashes == null) {
                 languageHashes = new JsonObject();
             }
 
@@ -105,26 +108,32 @@ public class LanguageManager {
                 String url = languageObj.get("url").getAsString();
                 String hash = languageObj.get("hash").getAsString();
 
-                String existingHash = languageHashes.has(language) ? languageHashes.get(language).getAsString() : null;
-                if (!hash.equalsIgnoreCase(existingHash)) {
+                JsonElement cachedHash = languageHashes.get(language);
+                String existingHash = cachedHash != null && cachedHash.isJsonPrimitive() && cachedHash.getAsJsonPrimitive().isString()
+                        ? cachedHash.getAsString() : null;
+                Path languageFile = languageFolder.toPath().resolve(language + ".json");
+                if (!hash.equalsIgnoreCase(existingHash) || !Files.isRegularFile(languageFile)) {
                     Debug.debug("Downloading language " + language + "...");
-                    try (
-                        BufferedReader reader = new BufferedReader(new InputStreamReader(HTTPRequestUtils.getInputStream(url), StandardCharsets.UTF_8));
-                        PrintWriter writer = new PrintWriter(new OutputStreamWriter(Files.newOutputStream(new File(languageFolder, language + ".json").toPath()), StandardCharsets.UTF_8));
-                    ) {
-                        reader.lines().forEachOrdered(l -> writer.println(l));
-                        writer.flush();
+                    try {
+                        Path temporaryFile = Files.createTempFile(languageFolder.toPath(), "translation-", ".tmp");
+                        try {
+                            try (InputStream input = HTTPRequestUtils.getInputStream(url)) {
+                                Files.copy(input, temporaryFile, StandardCopyOption.REPLACE_EXISTING);
+                            }
+                            Files.move(temporaryFile, languageFile, StandardCopyOption.REPLACE_EXISTING);
+                            languageHashes.addProperty(language, hash);
+                        } finally {
+                            Files.deleteIfExists(temporaryFile);
+                        }
                     } catch (IOException e) {
                         new IOException("Unable to download language " + language + " from " + url, e).printStackTrace();
                     }
                 }
-
-                languageHashes.addProperty(language, hash);
             }
 
-            try (PrintWriter writer = new PrintWriter(new OutputStreamWriter(Files.newOutputStream(languageHashFile.toPath()), StandardCharsets.UTF_8))) {
-                writer.println(GSON.toJson(languageHashes));
-                writer.flush();
+            try (BufferedWriter writer = Files.newBufferedWriter(languageHashFile.toPath(), StandardCharsets.UTF_8)) {
+                writer.write(GSON.toJson(languageHashes));
+                writer.newLine();
             } catch (IOException e) {
                 new IOException("Unable to save language hashes to " + languageHashFile.getAbsolutePath(), e).printStackTrace();
             }
